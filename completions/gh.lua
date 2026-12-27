@@ -83,7 +83,16 @@ local function delayinit(argmatcher)
     end
 end
 
-local gh_matcher = clink.argmatcher("gh"):setdelayinit(delayinit)
+local fullname = ...
+local gh_matcher, complete
+if fullname then
+    gh_matcher, complete = require("cobra").argmatcher("gh", fullname)
+    if not gh_matcher then return end
+else
+    -- Keep help-based completion when Clink doesn't supply a resolved path.
+    gh_matcher = clink.argmatcher("gh")
+end
+gh_matcher:setdelayinit(delayinit)
 help_commands[gh_matcher] = ""
 help_commands[""] = gh_matcher
 
@@ -196,6 +205,17 @@ override_parser_cmdflag("auth", "-s --scopes")
 override_parser_cmdflag("codespace", "-c --codespace")
 override_parser_cmdflag("label create", "-c --color")
 override_parser_cmdflag("label edit", "-c --color")
+
+-- Ask gh for field names and choices specific to the current subcommand.
+local choices
+if complete then
+    -- Keep comma-separated JSON fields together for the next completion.
+    choices = clink.argmatcher():addarg({ complete, fromhistory=true, nowordbreakchars="," })
+    override_parser_cmdflag("", "--json", choices)
+    override_parser_cmdflag("", "-s --state", choices)
+    override_parser_cmdflag("", "--visibility", choices)
+    override_parser_cmdflag("completion", "-s --shell", choices)
+end
 
 local arg_values = {}
 arg_values["pr checkout"] = { "this", "that" }
@@ -576,7 +596,8 @@ forwards.run = function(argmatcher, help_command, config)
 
     local lines
     do
-        local r = io.popen("2>nul gh.exe "..help_command.." --help")
+        local executable = fullname and '"'..fullname..'"' or "gh.exe"
+        local r = io.popen("2>nul "..executable.." "..help_command.." --help")
         if not r then
             return
         end
@@ -650,6 +671,11 @@ forwards.run = function(argmatcher, help_command, config)
     for _, f in ipairs(flags) do
         if f.args then
             table.insert(actual_flags, f.flag .. f.args)
+            if f.args == choices then
+                -- Link --flag=value without listing a second copy of the flag.
+                table.insert(actual_flags, (f.flag.."=")..choices)
+                table.insert(hideflags, f.flag.."=")
+            end
         else
             table.insert(actual_flags, f.flag)
         end
