@@ -1,5 +1,5 @@
 -- Ask the installed Arduino CLI for commands, flags, and values such as board IDs.
--- Clink v1.5.3+ passes the resolved executable to the completion script.
+-- Clink passes the resolved executable path to this script.
 local fullname = ...
 local unsafe = '["%%!^%c]'
 if not fullname or path.getname(fullname):lower() ~= "arduino-cli.exe" or fullname:find(unsafe) then
@@ -20,8 +20,8 @@ local function get_command(line_state, word_index)
         if not info.redir then
             local word = line_state:getword(i)
             if i == word_index then
-                -- As in winget.lua, Clink may give us only the prefix of the
-                -- last word.  Cobra needs it up to the cursor, even when empty.
+                -- getword() may return only a prefix of the last word.
+                -- Cobra needs the text up to the cursor, even when empty.
                 word = line:sub(info.offset, line_state:getcursor() - 1)
                 if info.quoted then word = word:gsub('"$', '') end
             end
@@ -43,7 +43,7 @@ local function get_command(line_state, word_index)
     return table.concat(args, " ")
 end
 
--- ShellCompDirective bits from https://github.com/spf13/cobra/blob/v1.10.2/completions.go
+-- The last line of __complete contains a bitmask of completion directives.
 local error_result, no_space, no_files, keep_order = 1, 2, 4, 32
 
 local function complete(_, word_index, line_state, builder)
