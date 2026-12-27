@@ -1,0 +1,1 @@
+require("cobra").register("rclone", ...)
