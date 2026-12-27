@@ -1,9 +1,22 @@
 # Contributing to clink-completions
 
-Read the repository structure and contribution sections of the [README](../README.md), then inspect similar scripts and the current CI workflow. Base changes on `master`.
+Read the [contribution guide](../README.md#development-and-contribution) and start each feature on a fresh branch from `master`. Keep the diff focused on the requested command.
 
-- Follow the existing placement of scripts. Root scripts load at startup, `completions/` is for lazy-loaded scripts, and `modules/` is for shared helpers. Use the placement that matches the APIs the script needs. Keep details about one command in its script comments.
-- When a generator calls a program from `cmd.exe`, select the intended native `.exe` explicitly. A bare name can select a BAT or CMD script that parses arguments differently. Treat the executable and every argument as separate values. Preserve any leading redirection used to prevent outer-quote stripping, and document why the launch and quoting rules work together.
-- Verify what Clink provides in each callback. For example, `getword()` strips quotes during match generation and retains them during word-break callbacks. Explain any defensive checks and use readable names for protocol flags.
-- Run the existing `luacheck .` and Busted checks from the repo root. Busted uses stock Lua 5.2 and primarily exercises modules. Add tests only when they are needed and fit `spec/`. Use captured output and mocks for external programs. Keep installation paths and installed applications out of the suite.
-- Check completion behavior separately in real Clink. Report which checks ran, then send a focused update and reply to each review thread, including corrections on resolved threads.
+## Adding a command
+
+- Put the script in `completions/` and use `clink.argmatcher`. Root scripts load at startup for everyone. Explain why an argmatcher cannot handle the task before adding a global generator.
+- For matches supplied by a tool, see [winget.lua](../completions/winget.lua) and [cf.lua](../completions/cf.lua). Keep command-specific logic in the script and reserve `modules/` for shared helpers.
+- Give protocol flags meaningful names. Keep comments about behavior and safety self-contained. Put supporting references and version history in the PR discussion unless the code depends on them.
+
+## Calling a program through `cmd.exe`
+
+- Use the resolved path and check that it names the intended native `.exe`. Running the first word as typed can select a batch file with different quoting rules.
+- For a native `.exe`, quote each argument separately. Preserve leading redirection such as `2>nul` when it prevents `cmd /c` from stripping outer quotes. Explain why the quoting works.
+- Check what each callback receives. Parsed words can lose quotes or a trailing caret. If the original input cannot be passed safely, skip the call.
+
+## Before submitting
+
+- Run `test.bat` from the repository root or run the [CI checks](workflows/code-check.yml) with stock Lua 5.2. Keep Busted tests in `spec/` independent of installed tools and paths. Use captured output to mock external programs.
+- Test separately in Clink. Verify the matcher stays inactive at startup, for unrelated commands and when the executable is absent. Check the first Tab and file completion where applicable.
+- If the matcher runs a tool, trace what Tab launches. Test a same-name batch file earlier on PATH, quoted paths, trailing backslashes, `^`, `%` and `!`. Verify unsafe input starts no process.
+- Report the repository checks and interactive results separately. Identify anything untested and answer outstanding review comments.
