@@ -22,7 +22,11 @@ local function command(executable, line_state, word_index)
     local flag = ""
     for i = line_state:getcommandwordindex() + 1, word_index do
         local info = line_state:getwordinfo(i)
-        if not info.redir then
+        -- On first use Clink can insert an empty word at the same offset as
+        -- a comma-separated value. Preserve real empty arguments, including "".
+        local placeholder = i < word_index and info.length == 0 and not info.quoted
+            and info.offset == line_state:getwordinfo(i + 1).offset
+        if not info.redir and not placeholder then
             word = line_state:getword(i)
             if i == word_index then
                 -- getword() may return only a prefix of the last word.
@@ -74,7 +78,7 @@ local function parse(lines)
     return { matches=matches, directives=directives }
 end
 
-local function apply(result, word, builder)
+local function apply(result, word, builder, list_prefix)
     if not result then return false end
     local directives = result.directives
     if directives.error then return true end
@@ -111,6 +115,17 @@ local function apply(result, word, builder)
         return true
     end
     if #result.matches == 0 then return directives.no_file_completion end
+    -- If Clink already split a list, it replaces only the part after the
+    -- last comma. Keep the full values in the cache for subsequent requests.
+    if list_prefix:sub(-1) == "," then
+        local matches = {}
+        for _, item in ipairs(result.matches) do
+            if item.match:sub(1, #list_prefix) == list_prefix then
+                matches[#matches + 1] = { match=item.match:sub(#list_prefix + 1), description=item.description }
+            end
+        end
+        return matches
+    end
     return result.matches
 end
 
@@ -125,7 +140,7 @@ function cobra.argmatcher(name, fullname)
     local cache = {}
     clink.onbeginedit(function() cache = {} end)
 
-    local function complete(_, word_index, line_state, builder)
+    local function complete(prefix, word_index, line_state, builder)
         -- The query depends on the partial word. Reuse identical requests only
         -- while editing this line, and let Clink filter the matches.
         builder:setvolatile()
@@ -145,7 +160,7 @@ function cobra.argmatcher(name, fullname)
             result = ok and parse(lines) or false
             cache[request] = result
         end
-        return apply(result, word, builder)
+        return apply(result, word, builder, prefix)
     end
 
     return clink.argmatcher(fullname, fullname:sub(1, -5)), complete
