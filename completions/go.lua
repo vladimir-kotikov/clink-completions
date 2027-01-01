@@ -30,7 +30,7 @@ local work = matcher():addarg({
 -- The list varies with the toolchain and may include tools from go.mod.
 local function tools()
     local matches = {}
-    local f = io.popen("go tool 2>nul")
+    local f = io.popen("set NoDefaultCurrentDirectoryInExePath=1& go.exe tool 2>nul")
     if f then
         for line in f:lines() do
             table.insert(matches, line)
